@@ -16,6 +16,7 @@ public:
 
     int getId() const { return id; }
     string getName() const { return name; }
+    string getEmail() const { return email; }
     void setNext(Student* nextStudent) { next = nextStudent; }
     Student* getNext() const { return next; }
 
@@ -25,18 +26,64 @@ public:
     }
 };
 
+class WaitlistNode {
+private:
+    int studentID;
+    string studentName, studentEmail;
+    WaitlistNode* next;
+
+public:
+    WaitlistNode(int id, string name, string email) : studentID(id), studentName(name), studentEmail(email), next(nullptr) {}
+
+    int getStudentID() const { return studentID; }
+    string getStudentName() const { return studentName; }
+    string getStudentEmail() const { return studentEmail; }
+    WaitlistNode* getNext() const { return next; }
+    void setNext(WaitlistNode* nextNode) { next = nextNode; }
+};
+
 class Course {
 private:
     string courseID;
     string courseName, courseInstructor;
     int courseCredits;
+    int capacity;
     Course* left;
     Course* right;
     unordered_map<string, Course*> prerequisites;
+    WaitlistNode* wlFront;
+    WaitlistNode* wlRear;
 
 public:
-    Course(string id, string name, string instructor, int credits)
-        : courseID(id), courseName(name), courseInstructor(instructor), courseCredits(credits), left(nullptr), right(nullptr) {
+    Course(string id, string name, string instructor, int credits, int capacity)
+        : courseID(id), courseName(name), courseInstructor(instructor), courseCredits(credits), capacity(capacity),
+          left(nullptr), right(nullptr), wlFront(nullptr), wlRear(nullptr) {
+    }
+
+    ~Course() { clearWaitlist(); }
+
+    int getCapacity() const { return capacity; }
+
+    void pushWaitlist(WaitlistNode* n) {
+        if (wlRear) wlRear->setNext(n);
+        else wlFront = n;
+        wlRear = n;
+    }
+
+    WaitlistNode* popWaitlist() {
+        WaitlistNode* n = wlFront;
+        if (n) {
+            wlFront = n->getNext();
+            if (!wlFront) wlRear = nullptr;
+            n->setNext(nullptr);
+        }
+        return n;
+    }
+
+    WaitlistNode* getWaitlistFront() const { return wlFront; }
+
+    void clearWaitlist() {
+        while (WaitlistNode* n = popWaitlist()) delete n;
     }
 
     string getCourseID() const { return courseID; }
@@ -52,17 +99,23 @@ public:
 
     unordered_map<string, Course*> getPrerequisites() const { return prerequisites; }
 
-    void copyDataFrom(const Course* o) {
+    // Also takes over o's waitlist, so o can be deleted afterwards.
+    void copyDataFrom(Course* o) {
         courseID = o->courseID;
         courseName = o->courseName;
         courseInstructor = o->courseInstructor;
         courseCredits = o->courseCredits;
+        capacity = o->capacity;
         prerequisites = o->prerequisites;
+        clearWaitlist();
+        wlFront = o->wlFront;
+        wlRear = o->wlRear;
+        o->wlFront = o->wlRear = nullptr;
     }
 
     void display() const {
         cout << "Course ID: " << courseID << ", Name: " << courseName << ", Instructor: "
-            << courseInstructor << ", Credits: " << courseCredits << "\n";
+            << courseInstructor << ", Credits: " << courseCredits << ", Capacity: " << capacity << "\n";
     }
 };
 
@@ -94,27 +147,9 @@ public:
     }
 };
 
-class WaitlistNode {
-private:
-    int studentID;
-    string studentName, studentEmail;
-    WaitlistNode* next;
-
-public:
-    WaitlistNode(int id, string name, string email) : studentID(id), studentName(name), studentEmail(email), next(nullptr) {}
-
-    int getStudentID() const { return studentID; }
-    string getStudentName() const { return studentName; }
-    string getStudentEmail() const { return studentEmail; }
-    WaitlistNode* getNext() const { return next; }
-    void setNext(WaitlistNode* nextNode) { next = nextNode; }
-};
-
 Student* studentHead = nullptr;
 Course* courseRoot = nullptr;
 Enrollment* enrollmentHead = nullptr;
-WaitlistNode* waitlistFront = nullptr;
-WaitlistNode* waitlistRear = nullptr;
 unordered_map<string, Course*> courseHashTable;
 
 void addStudent();
@@ -131,7 +166,10 @@ void addEnrollment();
 void viewEnrollment();
 void completeEnrollment();
 
-void enqueueWaitlist(string studentName, string studentEmail);
+Student* findStudent(int id);
+int enrolledCount(const string& courseID);
+bool enqueueWaitlist(int studentID, Course* course);
+void addToWaitlist();
 void dequeueWaitlist();
 void displayWaitlist();
 
@@ -228,26 +266,27 @@ void searchStudentByID() {
     cout << "Student with ID " << id << " not found.\n";
 }
 
-Course* insertCourse(Course* root, string id, string name, string instructor, int credits) {
+Course* insertCourse(Course* root, string id, string name, string instructor, int credits, int capacity) {
     if (!root) {
-        Course* node = new Course(id, name, instructor, credits);
+        Course* node = new Course(id, name, instructor, credits, capacity);
         courseHashTable[id] = node;
         return node;
     }
-    if (id < root->getCourseID()) root->setLeft(insertCourse(root->getLeft(), id, name, instructor, credits));
-    else root->setRight(insertCourse(root->getRight(), id, name, instructor, credits));
+    if (id < root->getCourseID()) root->setLeft(insertCourse(root->getLeft(), id, name, instructor, credits, capacity));
+    else root->setRight(insertCourse(root->getRight(), id, name, instructor, credits, capacity));
     return root;
 }
 
 void addCourse() {
     string courseID, courseName, courseInstructor;
-    int courseCredits;
+    int courseCredits, courseCapacity;
     cout << "Enter Course ID (alphanumeric): "; cin >> courseID;
     cout << "Enter Course Name: "; cin.ignore(); getline(cin, courseName);
     cout << "Enter Course Instructor: "; getline(cin, courseInstructor);
     cout << "Enter Course Credits: "; cin >> courseCredits;
+    cout << "Enter Course Capacity: "; cin >> courseCapacity;
 
-    courseRoot = insertCourse(courseRoot, courseID, courseName, courseInstructor, courseCredits);
+    courseRoot = insertCourse(courseRoot, courseID, courseName, courseInstructor, courseCredits, courseCapacity);
 
     cout << "Course added successfully.\n";
 }
@@ -310,6 +349,12 @@ void addEnrollment() {
     cout << "Enter Course Code (alphanumeric): "; cin >> courseID;
 
     if (validatePrerequisites(studentID, courseID)) {
+        Course* course = courseHashTable.at(courseID);
+        if (enrolledCount(courseID) >= course->getCapacity()) {
+            cout << "Course is full.\n";
+            enqueueWaitlist(studentID, course);
+            return;
+        }
         Enrollment* newEnrollment = new Enrollment(studentID, courseID);
         if (!enrollmentHead) {
             enrollmentHead = newEnrollment;
@@ -360,42 +405,71 @@ void viewEnrollment() {
     }
 }
 
-void enqueueWaitlist(string studentName, string studentEmail) {
-    WaitlistNode* newNode = new WaitlistNode(0, studentName, studentEmail);
-    if (!waitlistRear) {
-        waitlistFront = waitlistRear = newNode;
+Student* findStudent(int id) {
+    for (Student* s = studentHead; s; s = s->getNext()) {
+        if (s->getId() == id) return s;
     }
-    else {
-        waitlistRear->setNext(newNode);
-        waitlistRear = newNode;
+    return nullptr;
+}
+
+int enrolledCount(const string& courseID) {
+    int count = 0;
+    for (Enrollment* e = enrollmentHead; e; e = e->getNext()) {
+        if (e->getCourseID() == courseID) count++;
     }
-    cout << "Student " << studentName << " (" << studentEmail << ") added to waitlist successfully.\n";
+    return count;
+}
+
+bool enqueueWaitlist(int studentID, Course* course) {
+    Student* student = findStudent(studentID);
+    if (!student) {
+        cout << "Student not found.\n";
+        return false;
+    }
+    course->pushWaitlist(new WaitlistNode(student->getId(), student->getName(), student->getEmail()));
+    cout << "Student " << student->getName() << " (" << student->getEmail() << ") added to waitlist for "
+        << course->getCourseID() << " successfully.\n";
+    return true;
+}
+
+void addToWaitlist() {
+    int studentID;
+    string courseID;
+    cout << "Enter Student ID: "; cin >> studentID;
+    cout << "Enter Course Code (alphanumeric): "; cin >> courseID;
+
+    auto it = courseHashTable.find(courseID);
+    if (it == courseHashTable.end()) { cout << "Course not found.\n"; return; }
+    enqueueWaitlist(studentID, it->second);
 }
 
 void dequeueWaitlist() {
-    if (!waitlistFront) {
+    string courseID;
+    cout << "Enter Course Code (alphanumeric): "; cin >> courseID;
+
+    auto it = courseHashTable.find(courseID);
+    if (it == courseHashTable.end()) { cout << "Course not found.\n"; return; }
+
+    WaitlistNode* node = it->second->popWaitlist();
+    if (!node) {
         cout << "Waitlist is empty.\n";
         return;
     }
-    WaitlistNode* temp = waitlistFront;
-    waitlistFront = waitlistFront->getNext();
-
-    if (!waitlistFront) {
-        waitlistRear = nullptr;
-    }
-
-    if (temp) {
-        cout << "Student " << temp->getStudentName() << " (" << temp->getStudentEmail() << ") removed from waitlist.\n";
-        delete temp;
-    }
+    cout << "Student " << node->getStudentName() << " (" << node->getStudentEmail() << ") removed from waitlist.\n";
+    delete node;
 }
 
 void displayWaitlist() {
-    WaitlistNode* temp = waitlistFront;
+    string courseID;
+    cout << "Enter Course Code (alphanumeric): "; cin >> courseID;
+
+    auto it = courseHashTable.find(courseID);
+    if (it == courseHashTable.end()) { cout << "Course not found.\n"; return; }
+
     int count = 1;
-    while (temp) {
-        cout << count++ << ". Name: " << temp->getStudentName() << ", Email: " << temp->getStudentEmail() << "\n";
-        temp = temp->getNext();
+    for (WaitlistNode* n = it->second->getWaitlistFront(); n; n = n->getNext()) {
+        cout << count++ << ". ID: " << n->getStudentID() << ", Name: " << n->getStudentName()
+            << ", Email: " << n->getStudentEmail() << "\n";
     }
 }
 
@@ -448,16 +522,9 @@ int main() {
         case 9:
             viewEnrollment();
             break;
-        case 10: {
-            string name, email;
-            cout << "Enter Student Name: ";
-            cin.ignore();
-            getline(cin, name);
-            cout << "Enter Student Email: ";
-            getline(cin, email);
-            enqueueWaitlist(name, email);
+        case 10:
+            addToWaitlist();
             break;
-        }
         case 11:
             dequeueWaitlist();
             break;
