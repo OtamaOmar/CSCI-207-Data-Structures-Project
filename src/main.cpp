@@ -133,7 +133,9 @@ void displayWaitlist();
 
 bool validatePrerequisites(int studentID, string courseID) {
     stack<string> prerequisitesStack;
-    Course* course = courseHashTable[courseID];
+    auto it = courseHashTable.find(courseID);
+    if (it == courseHashTable.end()) { cout << "Course not found.\n"; return false; }
+    Course* course = it->second;
 
     for (const auto& pair : course->getPrerequisites()) {
         prerequisitesStack.push(pair.first);
