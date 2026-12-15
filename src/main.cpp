@@ -53,6 +53,14 @@ public:
 
     unordered_map<string, Course*> getPrerequisites() const { return prerequisites; }
 
+    void copyDataFrom(const Course* o) {
+        courseID = o->courseID;
+        courseName = o->courseName;
+        courseInstructor = o->courseInstructor;
+        courseCredits = o->courseCredits;
+        prerequisites = o->prerequisites;
+    }
+
     void display() const {
         cout << "Course ID: " << courseID << ", Name: " << courseName << ", Instructor: "
             << courseInstructor << ", Credits: " << courseCredits << "\n";
@@ -221,7 +229,11 @@ void searchStudentByID() {
 }
 
 Course* insertCourse(Course* root, string id, string name, string instructor, int credits) {
-    if (!root) return new Course(id, name, instructor, credits);
+    if (!root) {
+        Course* node = new Course(id, name, instructor, credits);
+        courseHashTable[id] = node;
+        return node;
+    }
     if (id < root->getCourseID()) root->setLeft(insertCourse(root->getLeft(), id, name, instructor, credits));
     else root->setRight(insertCourse(root->getRight(), id, name, instructor, credits));
     return root;
@@ -236,9 +248,6 @@ void addCourse() {
     cout << "Enter Course Credits: "; cin >> courseCredits;
 
     courseRoot = insertCourse(courseRoot, courseID, courseName, courseInstructor, courseCredits);
-
-    Course* newCourse = new Course(courseID, courseName, courseInstructor, courseCredits);
-    courseHashTable[courseID] = newCourse;
 
     cout << "Course added successfully.\n";
 }
@@ -264,10 +273,11 @@ Course* removeCourse(Course* root, string courseID) {
             return temp;
         }
 
-        Course* temp = root->getRight();
-        while (temp && temp->getLeft()) temp = temp->getLeft();
-
-        root->setRight(removeCourse(root->getRight(), temp->getCourseID()));
+        Course* succ = root->getRight();
+        while (succ->getLeft()) succ = succ->getLeft();
+        root->copyDataFrom(succ);
+        courseHashTable[root->getCourseID()] = root;
+        root->setRight(removeCourse(root->getRight(), succ->getCourseID()));
     }
     return root;
 }
