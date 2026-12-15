@@ -1,7 +1,6 @@
 #include <iostream>
 #include <string>
 #include <unordered_map>
-#include <stack>
 using namespace std;
 
 class Student {
@@ -137,14 +136,9 @@ void dequeueWaitlist();
 void displayWaitlist();
 
 bool validatePrerequisites(int studentID, string courseID) {
-    stack<string> prerequisitesStack;
     auto it = courseHashTable.find(courseID);
     if (it == courseHashTable.end()) { cout << "Course not found.\n"; return false; }
     Course* course = it->second;
-
-    for (const auto& pair : course->getPrerequisites()) {
-        prerequisitesStack.push(pair.first);
-    }
 
     Enrollment* current = enrollmentHead;
     unordered_map<string, bool> completedCourses;
@@ -156,9 +150,8 @@ bool validatePrerequisites(int studentID, string courseID) {
         current = current->getNext();
     }
 
-    while (!prerequisitesStack.empty()) {
-        string prerequisiteID = prerequisitesStack.top();
-        prerequisitesStack.pop();
+    for (const auto& pair : course->getPrerequisites()) {
+        const string& prerequisiteID = pair.first;
         if (completedCourses.find(prerequisiteID) == completedCourses.end()) {
             cout << "Student has not completed the prerequisite: " << prerequisiteID << "\n";
             return false;
