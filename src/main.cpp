@@ -71,23 +71,27 @@ class Enrollment {
 protected:
     int studentID;
     string courseID;
+    bool completed;
     Enrollment* prev;
     Enrollment* next;
 
 public:
     Enrollment(int studentID, string courseID)
-        : studentID(studentID), courseID(courseID), prev(nullptr), next(nullptr) {
+        : studentID(studentID), courseID(courseID), completed(false), prev(nullptr), next(nullptr) {
     }
 
     int getStudentID() const { return studentID; }
     string getCourseID() const { return courseID; }
+    bool isCompleted() const { return completed; }
+    void setCompleted(bool c) { completed = c; }
     Enrollment* getPrev() const { return prev; }
     Enrollment* getNext() const { return next; }
     void setPrev(Enrollment* prevNode) { prev = prevNode; }
     void setNext(Enrollment* nextNode) { next = nextNode; }
 
     void display() const {
-        cout << "Student ID: " << studentID << ", Course ID: " << courseID << "\n";
+        cout << "Student ID: " << studentID << ", Course ID: " << courseID
+            << (completed ? " (completed)" : " (in progress)") << "\n";
     }
 };
 
@@ -126,6 +130,7 @@ void displayCourses(Course* root);
 
 void addEnrollment();
 void viewEnrollment();
+void completeEnrollment();
 
 void enqueueWaitlist(string studentName, string studentEmail);
 void dequeueWaitlist();
@@ -145,7 +150,7 @@ bool validatePrerequisites(int studentID, string courseID) {
     unordered_map<string, bool> completedCourses;
 
     while (current) {
-        if (current->getStudentID() == studentID) {
+        if (current->getStudentID() == studentID && current->isCompleted()) {
             completedCourses[current->getCourseID()] = true;
         }
         current = current->getNext();
@@ -333,6 +338,22 @@ void addEnrollment() {
     }
 }
 
+void completeEnrollment() {
+    int studentID;
+    string courseID;
+    cout << "Enter Student ID: "; cin >> studentID;
+    cout << "Enter Course Code (alphanumeric): "; cin >> courseID;
+
+    for (Enrollment* e = enrollmentHead; e; e = e->getNext()) {
+        if (e->getStudentID() == studentID && e->getCourseID() == courseID) {
+            e->setCompleted(true);
+            cout << "Enrollment marked completed.\n";
+            return;
+        }
+    }
+    cout << "Enrollment not found.\n";
+}
+
 void viewEnrollment() {
     int studentID;
     cout << "Enter Student ID to view enrollment history: "; cin >> studentID;
@@ -401,6 +422,7 @@ int main() {
         cout << "10. Add to Waitlist\n";
         cout << "11. Remove from Waitlist\n";
         cout << "12. Display Waitlist\n";
+        cout << "13. Mark Enrollment Completed\n";
         cout << "0. Exit\n";
         cout << "Enter your choice: ";
         cin >> choice;
@@ -448,6 +470,9 @@ int main() {
             break;
         case 12:
             displayWaitlist();
+            break;
+        case 13:
+            completeEnrollment();
             break;
         case 0:
             cout << "Exiting the system. Goodbye!\n";
