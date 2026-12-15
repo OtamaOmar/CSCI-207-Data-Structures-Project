@@ -473,6 +473,29 @@ void displayWaitlist() {
     }
 }
 
+void freeCourses(Course* root) {
+    if (!root) return;
+    freeCourses(root->getLeft());
+    freeCourses(root->getRight());
+    delete root;
+}
+
+void freeAll() {
+    while (studentHead) {
+        Student* next = studentHead->getNext();
+        delete studentHead;
+        studentHead = next;
+    }
+    while (enrollmentHead) {
+        Enrollment* next = enrollmentHead->getNext();
+        delete enrollmentHead;
+        enrollmentHead = next;
+    }
+    freeCourses(courseRoot);
+    courseRoot = nullptr;
+    courseHashTable.clear();
+}
+
 int main() {
     int choice;
     do {
@@ -543,5 +566,6 @@ int main() {
         }
     } while (choice != 0);
 
+    freeAll();
     return 0;
 }
